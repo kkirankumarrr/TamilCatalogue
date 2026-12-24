@@ -1,0 +1,8 @@
+{
+    "name": "Tamil Catalogue Repository",
+    "description": "Smart Tamil & English TMDB catalogue extension for CloudStream 3 with personalized recommendations based on what you view.",
+    "manifestVersion": 1,
+    "pluginLists": [
+        "https://raw.githubusercontent.com/kkirankumarrr/TamilCatalogue/builds/plugins.json"
+    ]
+}
