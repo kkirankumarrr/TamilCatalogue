@@ -1,10 +1,10 @@
 [
     {
         "iconUrl": "https://www.themoviedb.org/assets/2/v4/logos/v2/blue_square_2-d537fb228cf3ded904ef09b136fe3fec72548ebc1fea3fbbd1ad9e36364db38b.svg",
-        "fileHash": "sha256-bca82f5ee4229bd4b299f510e7375c8ac2ee7c8de13d62baca15071deb022618",
+        "fileHash": "sha256-b24439221f1c89e387ac1d14959fd933d5a755991e78028177f1275c353d5efd",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/kkirankumarrr/TamilCatalogue",
-        "fileSize": 47597,
+        "fileSize": 57403,
         "status": 1,
         "language": "ta",
         "authors": [
@@ -14,7 +14,7 @@
             "Movie",
             "TvSeries"
         ],
-        "version": 1,
+        "version": 2,
         "internalName": "TamilCatalogueProvider",
         "description": "Smart Tamil & English TMDB catalogue with personalized home rows and language/genre-matched recommendations.",
         "url": "https://raw.githubusercontent.com/kkirankumarrr/TamilCatalogue/builds/TamilCatalogueProvider.cs3",
