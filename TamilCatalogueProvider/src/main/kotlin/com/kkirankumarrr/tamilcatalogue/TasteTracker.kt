@@ -38,6 +38,18 @@ class TasteTracker(context: Context?) {
             prefs?.edit()?.putBoolean(KEY_SHOW_PERSONALIZED, value)?.apply()
         }
 
+    var delegateLinks: Boolean
+        get() = prefs?.getBoolean(KEY_DELEGATE_LINKS, true) ?: true
+        set(value) {
+            prefs?.edit()?.putBoolean(KEY_DELEGATE_LINKS, value)?.apply()
+        }
+
+    var preferredProviders: String
+        get() = prefs?.getString(KEY_PREFERRED_PROVIDERS, "")?.trim().orEmpty()
+        set(value) {
+            prefs?.edit()?.putString(KEY_PREFERRED_PROVIDERS, value.trim())?.apply()
+        }
+
     fun recordView(
         id: Int,
         title: String,
@@ -133,6 +145,8 @@ class TasteTracker(context: Context?) {
         private const val KEY_TMDB_API_KEY = "tmdb_api_key"
         private const val KEY_INCLUDE_ENGLISH = "include_english"
         private const val KEY_SHOW_PERSONALIZED = "show_personalized"
+        private const val KEY_DELEGATE_LINKS = "delegate_links"
+        private const val KEY_PREFERRED_PROVIDERS = "preferred_providers"
         private const val KEY_LAST_ID = "last_id"
         private const val KEY_LAST_TITLE = "last_title"
         private const val KEY_LAST_TYPE = "last_type"

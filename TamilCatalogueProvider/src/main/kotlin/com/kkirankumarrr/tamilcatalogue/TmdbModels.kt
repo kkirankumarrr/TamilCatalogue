@@ -4,6 +4,17 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
 
 @JsonIgnoreProperties(ignoreUnknown = true)
+data class LinkQuery(
+    @JsonProperty("tmdbId") val tmdbId: Int = 0,
+    @JsonProperty("title") val title: String = "",
+    @JsonProperty("originalTitle") val originalTitle: String? = null,
+    @JsonProperty("year") val year: Int? = null,
+    @JsonProperty("mediaType") val mediaType: String = "movie",
+    @JsonProperty("season") val season: Int? = null,
+    @JsonProperty("episode") val episode: Int? = null,
+)
+
+@JsonIgnoreProperties(ignoreUnknown = true)
 data class TmdbPageResponse(
     @JsonProperty("page") val page: Int = 1,
     @JsonProperty("results") val results: List<TmdbMediaItem> = emptyList(),

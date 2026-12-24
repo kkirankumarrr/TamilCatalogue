@@ -6,11 +6,17 @@ import com.lagradost.cloudstream3.LoadResponse.Companion.addScore
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTMDbId
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
+import com.lagradost.cloudstream3.utils.AppUtils.toJson
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 class TamilCatalogueProvider(private val tracker: TasteTracker) : MainAPI() {
     override var mainUrl = "https://api.themoviedb.org/3"
@@ -361,12 +367,26 @@ class TamilCatalogueProvider(private val tracker: TasteTracker) : MainAPI() {
 
         val score = details.voteAverage?.takeIf { it > 0.0 }?.let { Score.from10(it) }
 
+        val originalTitle = details.originalTitle ?: details.originalName
+        val releaseYear = details.releaseYear()
+
         return if (mediaType == "tv") {
             val episodes = details.seasons
                 .filter { it.seasonNumber > 0 && it.episodeCount > 0 }
                 .flatMap { season ->
                     (1..season.episodeCount).map { epNum ->
-                        newEpisode("tv:$tmdbId:${season.seasonNumber}:$epNum") {
+                        val epQuery = toJson(
+                            LinkQuery(
+                                tmdbId = tmdbId,
+                                title = title,
+                                originalTitle = originalTitle,
+                                year = releaseYear,
+                                mediaType = "tv",
+                                season = season.seasonNumber,
+                                episode = epNum,
+                            )
+                        )
+                        newEpisode(epQuery) {
                             this.name = "Episode $epNum"
                             this.season = season.seasonNumber
                             this.episode = epNum
@@ -377,7 +397,7 @@ class TamilCatalogueProvider(private val tracker: TasteTracker) : MainAPI() {
             newTvSeriesLoadResponse(title, "tv:$tmdbId", TvType.TvSeries, episodes) {
                 this.posterUrl = poster
                 this.backgroundPosterUrl = backdrop
-                this.year = details.releaseYear()
+                this.year = releaseYear
                 this.plot = details.overview
                 this.tags = tags
                 this.duration = details.episodeRunTime.firstOrNull()
@@ -388,10 +408,19 @@ class TamilCatalogueProvider(private val tracker: TasteTracker) : MainAPI() {
                 if (trailerUrl != null) this.addTrailer(trailerUrl)
             }
         } else {
-            newMovieLoadResponse(title, "movie:$tmdbId", TvType.Movie, "movie:$tmdbId") {
+            val movieQuery = toJson(
+                LinkQuery(
+                    tmdbId = tmdbId,
+                    title = title,
+                    originalTitle = originalTitle,
+                    year = releaseYear,
+                    mediaType = "movie",
+                )
+            )
+            newMovieLoadResponse(title, "movie:$tmdbId", TvType.Movie, movieQuery) {
                 this.posterUrl = poster
                 this.backgroundPosterUrl = backdrop
-                this.year = details.releaseYear()
+                this.year = releaseYear
                 this.plot = details.overview
                 this.tags = tags
                 this.duration = details.runtime
@@ -410,10 +439,129 @@ class TamilCatalogueProvider(private val tracker: TasteTracker) : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
-        // Catalogue-only provider: trailers are attached in load(), and users can
-        // cross-search any title from their installed playback extensions.
-        return false
+        if (!tracker.delegateLinks) return false
+
+        val query = runCatching { parseJson<LinkQuery>(data) }.getOrNull() ?: return false
+        if (query.title.isBlank()) return false
+
+        val targetType = if (query.mediaType == "tv") TvType.TvSeries else TvType.Movie
+        val preferredFilter = tracker.preferredProviders
+            .split(",")
+            .map { it.trim().lowercase(Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+        val providers = APIHolder.allProviders.toList().filter { provider ->
+            provider !== this &&
+                !provider.name.equals(this.name, ignoreCase = true) &&
+                provider.supportedTypes.contains(targetType) &&
+                (preferredFilter.isEmpty() || preferredFilter.contains(provider.name.lowercase(Locale.ROOT)))
+        }
+
+        if (providers.isEmpty()) return false
+
+        val foundAny = AtomicBoolean(false)
+        val wrappedCallback: (ExtractorLink) -> Unit = { link ->
+            foundAny.set(true)
+            callback(link)
+        }
+
+        coroutineScope {
+            providers.map { provider ->
+                async {
+                    withTimeoutOrNull(12_000L) {
+                        runCatching {
+                            delegateToProvider(provider, query, isCasting, subtitleCallback, wrappedCallback)
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+
+        return foundAny.get()
     }
+
+    private suspend fun delegateToProvider(
+        provider: MainAPI,
+        query: LinkQuery,
+        isCasting: Boolean,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit,
+    ) {
+        val searchTerms = buildList {
+            add(query.title)
+            if (!query.originalTitle.isNullOrBlank() && !query.originalTitle.equals(query.title, ignoreCase = true)) {
+                add(query.originalTitle)
+            }
+        }
+
+        var bestMatch: SearchResponse? = null
+        var bestScore = 0
+        for (term in searchTerms) {
+            val results = runCatching { provider.search(term) }.getOrNull().orEmpty()
+            for (candidate in results) {
+                val score = matchScore(candidate, query)
+                if (score > bestScore) {
+                    bestScore = score
+                    bestMatch = candidate
+                }
+            }
+            if (bestScore >= 100) break
+        }
+
+        val match = bestMatch ?: return
+        if (bestScore < 60) return
+
+        val loaded = runCatching { provider.load(match.url) }.getOrNull() ?: return
+        when (loaded) {
+            is MovieLoadResponse -> {
+                if (query.mediaType == "movie") {
+                    provider.loadLinks(loaded.dataUrl, isCasting, subtitleCallback, callback)
+                }
+            }
+            is TvSeriesLoadResponse -> {
+                if (query.mediaType == "tv") {
+                    val targetSeason = query.season ?: 1
+                    val targetEp = query.episode ?: 1
+                    val ep = loaded.episodes.firstOrNull {
+                        (it.season ?: 1) == targetSeason && it.episode == targetEp
+                    } ?: return
+                    provider.loadLinks(ep.data, isCasting, subtitleCallback, callback)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun matchScore(candidate: SearchResponse, query: LinkQuery): Int {
+        val candNorm = normalizeTitle(candidate.name)
+        val targetNorm = normalizeTitle(query.title)
+        val origNorm = query.originalTitle?.let { normalizeTitle(it) }
+
+        val titleScore = when {
+            candNorm.isEmpty() || targetNorm.isEmpty() -> 0
+            candNorm == targetNorm || (origNorm != null && candNorm == origNorm) -> 100
+            candNorm.contains(targetNorm) || targetNorm.contains(candNorm) -> 75
+            origNorm != null && (candNorm.contains(origNorm) || origNorm.contains(candNorm)) -> 70
+            else -> 0
+        }
+        if (titleScore == 0) return 0
+
+        val yearScore = when {
+            query.year == null || candidate.year == null -> 10
+            candidate.year == query.year -> 30
+            kotlin.math.abs(candidate.year!! - query.year) == 1 -> 15
+            else -> -30
+        }
+
+        return titleScore + yearScore
+    }
+
+    private fun normalizeTitle(value: String): String =
+        value.lowercase(Locale.ROOT)
+            .replace(Regex("\\(\\d{4}\\)"), "")
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .trim()
 
     private fun rankRelated(
         items: List<TmdbMediaItem>,

@@ -1,4 +1,4 @@
-version = 1
+version = 2
 
 cloudstream {
     description = "Smart Tamil & English TMDB catalogue with personalized home rows and language/genre-matched recommendations."

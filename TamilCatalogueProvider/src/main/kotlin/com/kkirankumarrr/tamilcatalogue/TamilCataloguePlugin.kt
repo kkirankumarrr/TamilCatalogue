@@ -49,6 +49,21 @@ class TamilCataloguePlugin : Plugin() {
             isChecked = tracker.showPersonalized
         }
 
+        val delegateLinksCheck = CheckBox(context).apply {
+            text = "Pull links from my installed CloudStream providers"
+            isChecked = tracker.delegateLinks
+        }
+
+        val providersLabel = TextView(context).apply {
+            text = "Preferred providers (optional, comma-separated; leave blank for all)"
+            setPadding(0, pad / 3, 0, 0)
+        }
+        val providersInput = EditText(context).apply {
+            hint = "e.g. ProviderA, ProviderB"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setText(tracker.preferredProviders)
+        }
+
         val summaryText = TextView(context).apply {
             text = "\n${tracker.getSummary()}"
             textSize = 13f
@@ -58,6 +73,9 @@ class TamilCataloguePlugin : Plugin() {
         layout.addView(keyInput)
         layout.addView(englishCheck)
         layout.addView(personalizedCheck)
+        layout.addView(delegateLinksCheck)
+        layout.addView(providersLabel)
+        layout.addView(providersInput)
         layout.addView(summaryText)
 
         AlertDialog.Builder(context)
@@ -67,6 +85,8 @@ class TamilCataloguePlugin : Plugin() {
                 tracker.tmdbApiKey = keyInput.text?.toString().orEmpty()
                 tracker.includeEnglish = englishCheck.isChecked
                 tracker.showPersonalized = personalizedCheck.isChecked
+                tracker.delegateLinks = delegateLinksCheck.isChecked
+                tracker.preferredProviders = providersInput.text?.toString().orEmpty()
                 Toast.makeText(context, "Saved! Pull to refresh Home screen.", Toast.LENGTH_SHORT).show()
             }
             .setNeutralButton("Clear History") { _, _ ->
