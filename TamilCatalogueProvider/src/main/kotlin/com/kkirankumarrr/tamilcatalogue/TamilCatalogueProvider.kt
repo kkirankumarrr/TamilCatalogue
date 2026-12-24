@@ -375,17 +375,15 @@ class TamilCatalogueProvider(private val tracker: TasteTracker) : MainAPI() {
                 .filter { it.seasonNumber > 0 && it.episodeCount > 0 }
                 .flatMap { season ->
                     (1..season.episodeCount).map { epNum ->
-                        val epQuery = toJson(
-                            LinkQuery(
-                                tmdbId = tmdbId,
-                                title = title,
-                                originalTitle = originalTitle,
-                                year = releaseYear,
-                                mediaType = "tv",
-                                season = season.seasonNumber,
-                                episode = epNum,
-                            )
-                        )
+                        val epQuery = LinkQuery(
+                            tmdbId = tmdbId,
+                            title = title,
+                            originalTitle = originalTitle,
+                            year = releaseYear,
+                            mediaType = "tv",
+                            season = season.seasonNumber,
+                            episode = epNum,
+                        ).toJson()
                         newEpisode(epQuery) {
                             this.name = "Episode $epNum"
                             this.season = season.seasonNumber
@@ -408,15 +406,13 @@ class TamilCatalogueProvider(private val tracker: TasteTracker) : MainAPI() {
                 if (trailerUrl != null) this.addTrailer(trailerUrl)
             }
         } else {
-            val movieQuery = toJson(
-                LinkQuery(
-                    tmdbId = tmdbId,
-                    title = title,
-                    originalTitle = originalTitle,
-                    year = releaseYear,
-                    mediaType = "movie",
-                )
-            )
+            val movieQuery = LinkQuery(
+                tmdbId = tmdbId,
+                title = title,
+                originalTitle = originalTitle,
+                year = releaseYear,
+                mediaType = "movie",
+            ).toJson()
             newMovieLoadResponse(title, "movie:$tmdbId", TvType.Movie, movieQuery) {
                 this.posterUrl = poster
                 this.backgroundPosterUrl = backdrop
@@ -547,10 +543,13 @@ class TamilCatalogueProvider(private val tracker: TasteTracker) : MainAPI() {
         }
         if (titleScore == 0) return 0
 
+        val candYear = (candidate as? MovieSearchResponse)?.year
+            ?: (candidate as? TvSeriesSearchResponse)?.year
+
         val yearScore = when {
-            query.year == null || candidate.year == null -> 10
-            candidate.year == query.year -> 30
-            kotlin.math.abs(candidate.year!! - query.year) == 1 -> 15
+            query.year == null || candYear == null -> 10
+            candYear == query.year -> 30
+            kotlin.math.abs(candYear - query.year) == 1 -> 15
             else -> -30
         }
 

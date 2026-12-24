@@ -69,8 +69,10 @@ subprojects {
     dependencies {
         val cloudstream by configurations
         val implementation by configurations
+        val compileOnly by configurations
 
         cloudstream("com.lagradost:cloudstream3:pre-release")
+        compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
 
         implementation(kotlin("stdlib"))
         implementation("com.github.Blatzar:NiceHttp:0.4.11")
